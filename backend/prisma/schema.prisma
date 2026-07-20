@@ -1,0 +1,262 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String       @id @default(uuid())
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  username      String       @unique
+  email         String       @unique
+  passwordHash  String
+  role          Role         @relation(fields: [roleId], references: [id])
+  roleId        String
+  fullName      String
+  phoneNumber   String?
+  officerId     String?
+  active        Boolean      @default(true)
+  auditLogs     AuditLog[]
+  caseRecords   CaseRecord[]
+}
+
+model Role {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  description String?
+  users       User[]
+}
+
+model CrimeCategory {
+  id          String       @id @default(uuid())
+  name        String       @unique
+  description String?
+  cases       CaseRecord[]
+}
+
+model CaseRecord {
+  id                String             @id @default(uuid())
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  title             String
+  description       String
+  status            CaseStatus         @default(OPEN)
+  priority          CasePriority       @default(MEDIUM)
+  crimeCategory     CrimeCategory      @relation(fields: [crimeCategoryId], references: [id])
+  crimeCategoryId   String
+  assignedTo        User?              @relation(fields: [assignedToId], references: [id])
+  assignedToId      String?
+  firs              FIR[]
+  persons           Person[]
+  vehicles          Vehicle[]
+  locations         Location[]
+  evidences         Evidence[]
+  sourceCrimeLinks  CrimeLink[]        @relation("SourceCase")
+  targetCrimeLinks  CrimeLink[]        @relation("TargetCase")
+  networkNodes      NetworkNode[]
+  predictions       Prediction[]
+  cyberInvestigations CyberInvestigation[]
+}
+
+enum CaseStatus {
+  OPEN
+  INVESTIGATION
+  CLOSED
+  ARCHIVED
+}
+
+enum CasePriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model FIR {
+  id         String      @id @default(uuid())
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  caseRecord CaseRecord  @relation(fields: [caseRecordId], references: [id])
+  caseRecordId String
+  firNumber  String      @unique
+  filingDate DateTime
+  station    String
+  description String
+}
+
+model Person {
+  id              String         @id @default(uuid())
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  firstName       String
+  lastName        String?
+  alias           String?
+  phoneNumber     String?
+  email           String?
+  aadhaarNumber   String?        @unique
+  dob             DateTime?
+  gender          Gender?
+  address         String?
+  caseRecord      CaseRecord     @relation(fields: [caseRecordId], references: [id])
+  caseRecordId    String
+  networkNodes    NetworkNode[]  @relation("PersonNetworkNodes")
+  entityResolutions EntityResolution[]
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+model Vehicle {
+  id            String      @id @default(uuid())
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  registration  String      @unique
+  model         String
+  color         String
+  ownerName     String?
+  caseRecord    CaseRecord  @relation(fields: [caseRecordId], references: [id])
+  caseRecordId  String
+}
+
+model Location {
+  id           String      @id @default(uuid())
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  name         String
+  description  String?
+  latitude     Float
+  longitude    Float
+  caseRecord   CaseRecord  @relation(fields: [caseRecordId], references: [id])
+  caseRecordId String
+}
+
+model Evidence {
+  id           String      @id @default(uuid())
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  name         String
+  type         EvidenceType
+  fileKey      String
+  caseRecord   CaseRecord  @relation(fields: [caseRecordId], references: [id])
+  caseRecordId String
+}
+
+enum EvidenceType {
+  DOCUMENT
+  IMAGE
+  AUDIO
+  VIDEO
+  OTHER
+}
+
+model CrimeLink {
+  id              String      @id @default(uuid())
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  sourceCase      CaseRecord  @relation("SourceCase", fields: [sourceCaseId], references: [id])
+  sourceCaseId    String
+  targetCase      CaseRecord  @relation("TargetCase", fields: [targetCaseId], references: [id])
+  targetCaseId    String
+  relationship    String
+  confidenceScore Float       @default(0)
+}
+
+model Prediction {
+  id           String      @id @default(uuid())
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  caseRecord   CaseRecord  @relation(fields: [caseRecordId], references: [id])
+  caseRecordId String
+  predictedType String
+  location     String
+  timing       DateTime?
+  riskLevel    RiskLevel
+  confidence   Float
+  rationale    String
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id])
+  userId     String
+  action     String
+  entity     String
+  entityId   String?
+  details    String?
+}
+
+model NetworkNode {
+  id             String         @id @default(uuid())
+  label          String
+  type           NetworkNodeType
+  properties     Json
+  caseRecord     CaseRecord     @relation(fields: [caseRecordId], references: [id])
+  caseRecordId   String
+  person         Person?        @relation("PersonNetworkNodes", fields: [personId], references: [id])
+  personId       String?
+  outgoingEdges  NetworkEdge[]  @relation("OutgoingEdges")
+  incomingEdges  NetworkEdge[]  @relation("IncomingEdges")
+}
+
+enum NetworkNodeType {
+  PERSON
+  CASE
+  VEHICLE
+  PHONE
+  LOCATION
+}
+
+model NetworkEdge {
+  id            String        @id @default(uuid())
+  label         String
+  source        NetworkNode   @relation("OutgoingEdges", fields: [sourceId], references: [id])
+  sourceId      String
+  target        NetworkNode   @relation("IncomingEdges", fields: [targetId], references: [id])
+  targetId      String
+  relationship  String
+  confidence    Float
+}
+
+model CyberInvestigation {
+  id             String      @id @default(uuid())
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  caseRecord     CaseRecord  @relation(fields: [caseRecordId], references: [id])
+  caseRecordId   String
+  url            String?
+  domain         String?
+  ipAddress      String?
+  threatScore    Int          @default(0)
+  riskLevel      RiskLevel    @default(MEDIUM)
+  confidence     Float        @default(0)
+  recommendations String?
+  details        Json?
+}
+
+model EntityResolution {
+  id                String      @id @default(uuid())
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  person            Person      @relation(fields: [personId], references: [id])
+  personId          String
+  candidatePersonId String
+  similarityScore   Float
+  confidence        Float
+  evidence          Json?
+}
